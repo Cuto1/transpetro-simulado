@@ -216,8 +216,8 @@ async function renderOriginalQuestion(){
   if(token!==pdfRenderToken)return;
   target.innerHTML='';
   const label=document.createElement('p');label.textContent='Questão '+n+' · Página '+p+' do caderno oficial';target.appendChild(label);
-  if(loc&&loc.p===p){try{updateOriginalTexts(await extractQuestionText(page,n,loc),n)}catch(e){updateOriginalTexts(null,n)}}
   let visual=canvas,loc=questionPos[n];
+  if(loc&&loc.p===p){try{updateOriginalTexts(await extractQuestionText(page,n,loc),n)}catch(e){updateOriginalTexts(null,n)}}
   if(!showFullOriginal&&loc&&loc.p===p){
     const factor=view.scale,pageWidth=page.view[2],pageHeight=page.view[3];
     const right=loc.x>pageWidth*.46,side=right?pageWidth*.48:0;
