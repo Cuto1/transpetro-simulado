@@ -157,14 +157,14 @@ el('another').onclick=showCatalog;el('again').onclick=()=>begin(current,true);dr
 </script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 let originalPdf=null,questionPages={},questionPos={},pdfYear=null,pdfRenderToken=0,showFullOriginal=false;
-document.getElementById('officialPdfFile').addEventListener('change',async function(){
- const file=this.files[0],target=document.getElementById('realQuestionContent');
- if(!file)return;
- target.textContent='Lendo prova original...';
+document.getElementById('officialPdfFile').addEventListener('change',async function(){const file=this.files[0];if(file)await loadOriginalPdf(new Uint8Array(await file.arrayBuffer()));});
+async function loadOriginalPdf(source){
+ const target=document.getElementById('realQuestionContent');
+ target.textContent='Carregando enunciados da prova original...';
  try{
   if(!window.pdfjsLib)throw new Error('biblioteca PDF indisponível');
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  originalPdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  originalPdf=await pdfjsLib.getDocument(typeof source==='string'?{url:source,withCredentials:false}:{data:source}).promise;
   questionPages={};questionPos={};pdfYear=current;
   for(let p=2;p<=originalPdf.numPages;p++){
    const page=await originalPdf.getPage(p),content=await page.getTextContent();
@@ -177,8 +177,8 @@ document.getElementById('officialPdfFile').addEventListener('change',async funct
    }
   }
   await renderOriginalQuestion();
- }catch(e){target.textContent='Não foi possível abrir o PDF: '+e.message+'. Abra o caderno original no link acima.'}
-});
+ }catch(e){originalPdf=null;target.textContent='O site que hospeda esta prova bloqueou a leitura direta. Selecione o PDF baixado pelo botão acima para carregar o enunciado nesta tela.';}
+}
 async function renderOriginalQuestion(){
  if(!originalPdf||pdfYear!==current||!saved.drafts[current])return;
  const token=++pdfRenderToken,n=saved.drafts[current].index,p=questionPages[n]||Math.min(originalPdf.numPages,Math.max(2,Math.ceil(n/5)+1));
@@ -211,5 +211,7 @@ async function renderOriginalQuestion(){
  }catch(e){target.textContent='Não foi possível renderizar a página do PDF.'}
 }
 const originalDrawSheet=drawSheet;
-drawSheet=function(){originalDrawSheet();showFullOriginal=false;renderOriginalQuestion()};
+drawSheet=function(){originalDrawSheet();showFullOriginal=false;if(originalPdf&&pdfYear===current)renderOriginalQuestion();};
+const originalBegin=begin;
+begin=function(id,force=false){originalBegin(id,force);if(pdfYear!==id){originalPdf=null;document.getElementById('realQuestionContent').textContent='Carregando a questão original...';if(/\.pdf(?:$|\?)/i.test(EXAMS[id].pdf))loadOriginalPdf(EXAMS[id].pdf);else document.getElementById('realQuestionContent').textContent='Use o botão Abrir prova original e selecione o arquivo PDF para ver a questão aqui.';}};
 </script></body></html>
