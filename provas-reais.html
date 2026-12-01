@@ -179,6 +179,31 @@ async function loadOriginalPdf(source){
   await renderOriginalQuestion();
  }catch(e){originalPdf=null;target.textContent='O site que hospeda esta prova bloqueou a leitura direta. Selecione o PDF baixado pelo botão acima para carregar o enunciado nesta tela.';}
 }
+async function extractQuestionText(page,n,loc){
+ if(!loc)return null;
+ const content=await page.getTextContent();
+ const width=page.view[2],colRight=loc.x>width*0.46;
+ const items=content.items.map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5]})).filter(i=>i.s&&((i.x>width*.46)===colRight));
+ const next=Object.entries(questionPos).map(([id,p])=>({n:Number(id),...p})).filter(p=>p.p===loc.p&&p.n>n&&((p.x>width*.46)===colRight)&&p.y<loc.y-8).sort((a,b)=>b.y-a.y)[0];
+ const bottom=next?next.y+5:0;
+ const selected=items.filter(i=>i.y<=loc.y+8&&i.y>bottom);
+ selected.sort((a,b)=>Math.abs(a.y-b.y)<3?a.x-b.x:b.y-a.y);
+ const lines=[];
+ for(const it of selected){let line=lines[lines.length-1];if(!line||Math.abs(line.y-it.y)>3){line={y:it.y,text:[]};lines.push(line)}line.text.push(it.s)}
+ const raw=lines.map(v=>v.text.join(' ').replace(/\s+/g,' ').trim()).join('\n');
+ const parts=raw.split(/(?=(?:^|\n)\s*\(?[A-E]\)\s+)/m);
+ const opts={};const stem=[];
+ for(const chunk of parts){const match=chunk.trim().match(/^\(?([A-E])\)\s*([\s\S]*)/);if(match)opts[match[1]]=match[2].trim().replace(/\n/g,' ');else stem.push(chunk)}
+ const heading=stem.join('\n').replace(new RegExp('^\\s*'+n+'\\s*'),'').trim();
+ return {stem:heading,options:opts,recognized:Object.keys(opts).length,raw};
+}
+function updateOriginalTexts(parsed,n){
+ const heading=el('questionTitle');
+ heading.textContent='Questão '+n+' — '+(parsed&&parsed.stem?parsed.stem:'enunciado no caderno original');
+ heading.style.whiteSpace='pre-line';
+ const btns=el('answers').querySelectorAll('[data-choice]');
+ for(const b of btns){const letter=b.dataset.choice,span=b.querySelector('span');if(span)span.textContent=parsed?.options?.[letter]||'Alternativa '+letter+' — confira o texto na imagem original';}
+}
 async function renderOriginalQuestion(){
  if(!originalPdf||pdfYear!==current||!saved.drafts[current])return;
  const token=++pdfRenderToken,n=saved.drafts[current].index,p=questionPages[n]||Math.min(originalPdf.numPages,Math.max(2,Math.ceil(n/5)+1));
@@ -191,6 +216,7 @@ async function renderOriginalQuestion(){
   if(token!==pdfRenderToken)return;
   target.innerHTML='';
   const label=document.createElement('p');label.textContent='Questão '+n+' · Página '+p+' do caderno oficial';target.appendChild(label);
+  if(loc&&loc.p===p){try{updateOriginalTexts(await extractQuestionText(page,n,loc),n)}catch(e){updateOriginalTexts(null,n)}}
   let visual=canvas,loc=questionPos[n];
   if(!showFullOriginal&&loc&&loc.p===p){
     const factor=view.scale,pageWidth=page.view[2],pageHeight=page.view[3];
