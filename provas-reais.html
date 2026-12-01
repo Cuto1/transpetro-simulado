@@ -116,4 +116,47 @@ el('nextQuestion').onclick=()=>{const n=saved.drafts[current].index;if(n<70)goQu
 el('clearAnswer').onclick=()=>{const draft=saved.drafts[current];delete draft.answers[draft.index];persist();drawSheet()};
 el('jumpQuestion').onchange=e=>goQuestion(e.target.value);
 el('another').onclick=showCatalog;el('again').onclick=()=>begin(current,true);drawHistory();
+</script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+let originalPdf=null,questionPages={},pdfYear=null,pdfRenderToken=0;
+document.getElementById('officialPdfFile').addEventListener('change',async function(){
+ const file=this.files[0],target=document.getElementById('realQuestionContent');
+ if(!file)return;
+ target.textContent='Lendo prova original...';
+ try{
+  if(!window.pdfjsLib)throw new Error('biblioteca PDF indisponível');
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  originalPdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  questionPages={};pdfYear=current;
+  for(let p=2;p<=originalPdf.numPages;p++){
+   const page=await originalPdf.getPage(p),content=await page.getTextContent();
+   for(const item of content.items){
+    const t=item.str.trim();
+    if(/^(?:0?[1-9]|[1-6][0-9]|70)$/.test(t)){
+     const n=Number(t);
+     if(!questionPages[n])questionPages[n]=p;
+    }
+   }
+  }
+  await renderOriginalQuestion();
+ }catch(e){target.textContent='Não foi possível abrir o PDF: '+e.message+'. Abra o caderno original no link acima.'}
+});
+async function renderOriginalQuestion(){
+ if(!originalPdf||pdfYear!==current||!saved.drafts[current])return;
+ const token=++pdfRenderToken,n=saved.drafts[current].index,p=questionPages[n]||Math.min(originalPdf.numPages,Math.max(2,Math.ceil(n/5)+1));
+ const target=document.getElementById('realQuestionContent');
+ target.textContent='Questão '+n+' — preparando página '+p+' do caderno...';
+ try{
+  const page=await originalPdf.getPage(p),view=page.getViewport({scale:1.65});
+  const canvas=document.createElement('canvas');canvas.width=Math.ceil(view.width);canvas.height=Math.ceil(view.height);
+  await page.render({canvasContext:canvas.getContext('2d'),viewport:view}).promise;
+  if(token!==pdfRenderToken)return;
+  target.innerHTML='';
+  const label=document.createElement('p');label.textContent='Questão '+n+' · Página '+p+' do caderno oficial. Amplie ou role para ler as alternativas.';target.appendChild(label);
+  canvas.style.cssText='display:block;width:100%;height:auto;border-radius:8px;background:white';
+  target.appendChild(canvas);
+ }catch(e){target.textContent='Não foi possível renderizar a página do PDF.'}
+}
+const originalDrawSheet=drawSheet;
+drawSheet=function(){originalDrawSheet();renderOriginalQuestion()};
 </script></body></html>
